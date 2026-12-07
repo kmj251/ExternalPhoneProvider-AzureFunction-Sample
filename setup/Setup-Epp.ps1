@@ -92,7 +92,7 @@ param(
     [string] $KeyVaultSubscriptionId,
     [string] $OutputDirectory = (Join-Path $PSScriptRoot 'epp-output'),
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$')]
-    [string] $SourceRepository = 'Azure-Samples/ExternalPhoneProvider-AzureFunction-Sample',
+    [string] $SourceRepository = 'sherwin-williams-co/entra-external-phone-provider',
     [string] $SourceRef = 'main',
     [string] $PackageReleaseTag,
     [ValidateNotNullOrEmpty()]

@@ -113,7 +113,7 @@ function Read-EppInput {
         [string] $Kind = 'Text',
         [switch] $NonInteractive, [switch] $AllowCancel,
         [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$')]
-        [string] $SourceRepository = 'Azure-Samples/ExternalPhoneProvider-AzureFunction-Sample',
+        [string] $SourceRepository = 'sherwin-williams-co/entra-external-phone-provider',
         [string] $PromptName, [string] $DefaultValue
     )
 
@@ -3012,7 +3012,7 @@ function Invoke-EppSetup {
         [string] $OutputDirectory = (Join-Path (Get-Location).Path 'epp-output'),
         [string] $AssetDirectory, [string] $SourceBaseUri,
         [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$')]
-        [string] $SourceRepository = 'Azure-Samples/ExternalPhoneProvider-AzureFunction-Sample',
+        [string] $SourceRepository = 'sherwin-williams-co/entra-external-phone-provider',
         [switch] $NonInteractive, [switch] $InstallPrerequisites,
         [switch] $ForceAuthentication, [switch] $ApproveDeployment, [switch] $PassThru
     )

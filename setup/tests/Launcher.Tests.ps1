@@ -5,7 +5,7 @@ $setupDirectory = Split-Path -Parent $PSScriptRoot
 $launcher = Join-Path $setupDirectory 'Setup-Epp.ps1'
 $state = @{
     Revision = 'a' * 40
-    Repository = 'Azure-Samples/ExternalPhoneProvider-AzureFunction-Sample'
+    Repository = 'sherwin-williams-co/entra-external-phone-provider'
     Requests = [Collections.Generic.List[string]]::new()
 }
 $requiredAssets = @(
