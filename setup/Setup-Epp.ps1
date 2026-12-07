@@ -57,6 +57,13 @@
     App-registration key ID to keep when reusing a certificate. Required for unattended reuse.
 .PARAMETER KeyVaultCertificateId
     Versioned Key Vault certificate URL for reuse, not a public certificate file or secret value.
+.PARAMETER PrivateEndpointSubnetId
+    Subnet resource ID for private endpoints. When set, storage, Key Vault, and the function app get private endpoints and public access is disabled.
+    Key Vault and Storage data-plane steps then require a host with network access to the VNet.
+.PARAMETER FunctionAppIntegrationSubnetId
+    Delegated subnet for the function app's outbound VNet integration. Recommended with -PrivateEndpointSubnetId.
+.PARAMETER PrivateDnsZoneIds
+    Existing private DNS zone IDs keyed by blob, queue, table, vault, sites. Missing zones are created.
 .PARAMETER KeyVaultSubscriptionId
     Subscription containing the reused certificate's vault. Defaults to the deployment subscription.
 .EXAMPLE
@@ -75,6 +82,9 @@ param(
     [string] $ResourcePrefix,
     [string] $Language = 'javascript',
     [string] $ServicePlan,
+    [string] $PrivateEndpointSubnetId,
+    [string] $FunctionAppIntegrationSubnetId,
+    [hashtable] $PrivateDnsZoneIds,
     [ValidateSet('Create', 'Reuse', 'Replace')]
     [string] $CertificateAction,
     [string] $EncryptionKeyId,

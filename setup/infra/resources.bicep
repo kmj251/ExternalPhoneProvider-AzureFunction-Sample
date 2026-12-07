@@ -12,6 +12,15 @@ param remoteBuild bool
 @allowed(['FC1', 'EP1'])
 param servicePlan string = 'EP1'
 
+@description('Put storage, Key Vault, and the function app (sites) behind private endpoints and disable their public network access.')
+param enablePrivateEndpoints bool = false
+@description('Subnet that receives the private endpoints. Required when enablePrivateEndpoints is true.')
+param privateEndpointSubnetId string = ''
+@description('Delegated subnet (Microsoft.App/environments for FC1, Microsoft.Web/serverFarms for EP1) for function app outbound VNet integration. Needed to reach the private endpoints from the app.')
+param functionAppIntegrationSubnetId string = ''
+@description('Existing private DNS zone resource IDs keyed by blob, queue, table, vault, sites. Missing keys get a zone created in this resource group and linked to the VNet.')
+param privateDnsZoneIds object = {}
+
 var isFlexConsumption = servicePlan == 'FC1'
 var usesOAuth = providerSettings.EPP_PROVIDER_AUTH_MODE == 'oauth'
 
@@ -33,6 +42,19 @@ var runtimes = {
   }
 }
 var runtime = runtimes[language]
+
+var privateAccess = enablePrivateEndpoints
+var networkAccess = privateAccess ? 'Disabled' : 'Enabled'
+var privateEndpointVnetId = privateAccess ? substring(privateEndpointSubnetId, 0, indexOf(privateEndpointSubnetId, '/subnets/')) : ''
+var privateDnsZoneNames = {
+  blob: 'privatelink.blob.${environment().suffixes.storage}'
+  queue: 'privatelink.queue.${environment().suffixes.storage}'
+  table: 'privatelink.table.${environment().suffixes.storage}'
+  vault: 'privatelink.vaultcore.azure.net'
+  sites: 'privatelink.azurewebsites.net'
+}
+var privateDnsZoneKeys = ['blob', 'queue', 'table', 'vault', 'sites']
+var zonesToCreate = filter(privateDnsZoneKeys, key => privateAccess && !contains(privateDnsZoneIds, key))
 
 var tags = {
   managedBy: 'EPP-Setup'
@@ -96,7 +118,11 @@ resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     allowSharedKeyAccess: false
     defaultToOAuthAuthentication: true
     minimumTlsVersion: 'TLS1_2'
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: networkAccess
+    networkAcls: {
+      bypass: 'AzureServices'
+      defaultAction: privateAccess ? 'Deny' : 'Allow'
+    }
     supportsHttpsTrafficOnly: true
   }
 }
@@ -124,7 +150,11 @@ resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     enablePurgeProtection: true
     enableSoftDelete: true
     softDeleteRetentionInDays: 90
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: networkAccess
+    networkAcls: {
+      bypass: 'AzureServices'
+      defaultAction: privateAccess ? 'Deny' : 'Allow'
+    }
     sku: {
       family: 'A'
       name: 'standard'
@@ -170,6 +200,8 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
     serverFarmId: plan.id
     httpsOnly: true
     keyVaultReferenceIdentity: 'SystemAssigned'
+    virtualNetworkSubnetId: empty(functionAppIntegrationSubnetId) ? null : functionAppIntegrationSubnetId
+    vnetRouteAllEnabled: empty(functionAppIntegrationSubnetId) ? null : true
     // The script verifies Easy Auth before opening ingress for publication.
     publicNetworkAccess: 'Disabled'
     siteConfig: union({
@@ -376,6 +408,69 @@ resource ftpCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@
     allow: false
   }
 }
+
+// Private networking: one private endpoint each for storage, Key Vault, and the function app.
+resource privateDnsZones 'Microsoft.Network/privateDnsZones@2020-06-01' = [for key in zonesToCreate: {
+  name: privateDnsZoneNames[key]
+  location: 'global'
+  tags: tags
+}]
+
+resource privateDnsZoneLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = [for (key, i) in zonesToCreate: {
+  parent: privateDnsZones[i]
+  name: 'epp-link'
+  location: 'global'
+  tags: tags
+  properties: {
+    registrationEnabled: false
+    virtualNetwork: {
+      id: privateEndpointVnetId
+    }
+  }
+}]
+
+var privateEndpointDefinitions = privateAccess ? [
+  { name: 'blob', targetId: storage.id, groupId: 'blob', zoneKeys: ['blob'] }
+  { name: 'queue', targetId: storage.id, groupId: 'queue', zoneKeys: ['queue'] }
+  { name: 'table', targetId: storage.id, groupId: 'table', zoneKeys: ['table'] }
+  { name: 'vault', targetId: vault.id, groupId: 'vault', zoneKeys: ['vault'] }
+  { name: 'sites', targetId: functionApp.id, groupId: 'sites', zoneKeys: ['sites'] }
+] : []
+
+resource privateEndpoints 'Microsoft.Network/privateEndpoints@2024-01-01' = [for definition in privateEndpointDefinitions: {
+  name: '${resourceNames.functionApp}-${definition.name}-pe'
+  location: location
+  tags: tags
+  properties: {
+    subnet: {
+      id: privateEndpointSubnetId
+    }
+    privateLinkServiceConnections: [
+      {
+        name: definition.name
+        properties: {
+          privateLinkServiceId: definition.targetId
+          groupIds: [definition.groupId]
+        }
+      }
+    ]
+  }
+  dependsOn: [privateDnsZones]
+}]
+
+resource privateEndpointDnsGroups 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-01-01' = [for (definition, i) in privateEndpointDefinitions: {
+  parent: privateEndpoints[i]
+  name: 'default'
+  properties: {
+    privateDnsZoneConfigs: [for key in definition.zoneKeys: {
+      name: key
+      properties: {
+        privateDnsZoneId: contains(privateDnsZoneIds, key) ? privateDnsZoneIds[key] : resourceId('Microsoft.Network/privateDnsZones', privateDnsZoneNames[key])
+      }
+    }]
+  }
+  dependsOn: [privateDnsZoneLinks]
+}]
 
 output functionAppName string = functionApp.name
 output storageAccountName string = storage.name

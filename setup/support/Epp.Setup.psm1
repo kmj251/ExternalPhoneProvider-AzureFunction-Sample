@@ -1629,6 +1629,7 @@ function Show-EppPlan {
     Write-Host "Location:     $($Inputs.Location)"
     Write-Host "Language:     $($Inputs.Platform)"
     Write-Host "Service plan: $($Inputs.ServicePlan)"
+    if ($Inputs['PrivateEndpointSubnetId']) { Write-Host "Networking:   Private endpoints in $($Inputs.PrivateEndpointSubnetId); public access disabled" }
     Write-Host "Provider:     $($ProviderConfiguration.DisplayName)"
     Write-Host 'Channels:     SMS and voice (selected by each request)'
     if ($Inputs['TenantRegionScope']) { Write-Host "Tenant replication scope: $($Inputs.TenantRegionScope)" }
@@ -2737,6 +2738,10 @@ function Invoke-EppDeployment {
         language = @{ value = $Inputs.Language }
         remoteBuild = @{ value = [bool]$Package.RequiresRemoteBuild }
         servicePlan = @{ value = $Inputs.ServicePlan }
+        enablePrivateEndpoints = @{ value = [bool]$Inputs['PrivateEndpointSubnetId'] }
+        privateEndpointSubnetId = @{ value = [string]$Inputs['PrivateEndpointSubnetId'] }
+        functionAppIntegrationSubnetId = @{ value = [string]$Inputs['FunctionAppIntegrationSubnetId'] }
+        privateDnsZoneIds = @{ value = $(if ($Inputs['PrivateDnsZoneIds']) { $Inputs.PrivateDnsZoneIds } else { @{} }) }
     }
     $parameterPath = Join-Path $WorkingDirectory 'deployment.parameters.json'
     @{ '$schema' = 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#'; contentVersion = '1.0.0.0'; parameters = $parameters } |
@@ -3000,6 +3005,7 @@ function Invoke-EppSetup {
         [string] $PackagePath,
         [hashtable] $ProviderEnvironment,
         [string] $ServicePlan,
+        [string] $PrivateEndpointSubnetId, [string] $FunctionAppIntegrationSubnetId, [hashtable] $PrivateDnsZoneIds,
         [ValidateSet('Create', 'Reuse', 'Replace')]
         [string] $CertificateAction,
         [string] $EncryptionKeyId, [string] $KeyVaultCertificateId, [string] $KeyVaultSubscriptionId,
@@ -3102,6 +3108,17 @@ function Invoke-EppSetup {
         $inputs.BuildStrategy = $selection.BuildStrategy
         $plan = Get-EppServicePlan -ServicePlan $ServicePlan -NonInteractive:$NonInteractive
         $inputs.ServicePlan = $plan.id
+        $subnetPattern = '^/subscriptions/[^/]+/resourceGroups/[^/]+/providers/Microsoft\.Network/virtualNetworks/[^/]+/subnets/[^/]+$'
+        foreach ($subnet in @($PrivateEndpointSubnetId, $FunctionAppIntegrationSubnetId)) {
+            if ($subnet -and $subnet -inotmatch $subnetPattern) { throw "'$subnet' is not a valid subnet resource ID." }
+        }
+        if ($FunctionAppIntegrationSubnetId -and -not $PrivateEndpointSubnetId) {
+            throw '-FunctionAppIntegrationSubnetId requires -PrivateEndpointSubnetId.'
+        }
+        if ($PrivateDnsZoneIds -and -not $PrivateEndpointSubnetId) { throw '-PrivateDnsZoneIds requires -PrivateEndpointSubnetId.' }
+        $inputs.PrivateEndpointSubnetId = [string]$PrivateEndpointSubnetId
+        $inputs.FunctionAppIntegrationSubnetId = [string]$FunctionAppIntegrationSubnetId
+        $inputs.PrivateDnsZoneIds = if ($PrivateDnsZoneIds) { $PrivateDnsZoneIds } else { @{} }
         $inputs.ResourcePrefix = Read-EppInput ResourcePrefix $ResourcePrefix -Kind Prefix `
             -PromptName 'Resource name prefix' -DefaultValue 'epp' -NonInteractive:$NonInteractive
         $names = Get-EppResourceNames -SubscriptionId $inputs.SubscriptionId -ApplicationId $inputs.ApplicationId `

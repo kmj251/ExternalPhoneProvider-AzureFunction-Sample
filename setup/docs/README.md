@@ -601,3 +601,37 @@ Remove-Item -LiteralPath $templatePath
 
 CI runs the same eleven suites on Windows and Linux. Network and cloud operations are mocked;
 deployed endpoint validation is separate.
+
+## Private endpoints
+
+`infra/main.bicep` accepts optional parameters that put storage, Key Vault, and the function app behind private endpoints:
+
+| Parameter | Purpose |
+| --- | --- |
+| `enablePrivateEndpoints` | `true` disables public access on storage, Key Vault, and the function app, and creates private endpoints (blob, queue, table, vault, sites). Default `false`. |
+| `privateEndpointSubnetId` | Subnet that hosts the private endpoints (required when enabled). |
+| `functionAppIntegrationSubnetId` | Delegated subnet for the function app's outbound VNet integration, so it can reach the private endpoints. |
+| `privateDnsZoneIds` | Optional object of existing private DNS zone IDs (`blob`, `queue`, `table`, `vault`, `sites`). Zones not supplied are created and linked to the VNet. |
+
+Setup steps that call Key Vault or Storage data planes (certificate/secret creation, package upload) must run from a
+host with network access to the VNet.
+
+`Setup-Epp.ps1` exposes these as `-PrivateEndpointSubnetId` (enables the feature), `-FunctionAppIntegrationSubnetId`, and
+`-PrivateDnsZoneIds` (hashtable).
+
+Example using existing private DNS zones (any key can be omitted; missing zones are created and linked to the VNet):
+
+```powershell
+$zones = @{
+    blob  = '/subscriptions/<sub-id>/resourceGroups/<dns-rg>/providers/Microsoft.Network/privateDnsZones/privatelink.blob.core.windows.net'
+    queue = '/subscriptions/<sub-id>/resourceGroups/<dns-rg>/providers/Microsoft.Network/privateDnsZones/privatelink.queue.core.windows.net'
+    table = '/subscriptions/<sub-id>/resourceGroups/<dns-rg>/providers/Microsoft.Network/privateDnsZones/privatelink.table.core.windows.net'
+    vault = '/subscriptions/<sub-id>/resourceGroups/<dns-rg>/providers/Microsoft.Network/privateDnsZones/privatelink.vaultcore.azure.net'
+    sites = '/subscriptions/<sub-id>/resourceGroups/<dns-rg>/providers/Microsoft.Network/privateDnsZones/privatelink.azurewebsites.net'
+}
+
+.\Setup-Epp.ps1 `
+    -PrivateEndpointSubnetId '/subscriptions/<sub-id>/resourceGroups/<net-rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<pe-subnet>' `
+    -FunctionAppIntegrationSubnetId '/subscriptions/<sub-id>/resourceGroups/<net-rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<integration-subnet>' `
+    -PrivateDnsZoneIds $zones
+```

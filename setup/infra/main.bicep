@@ -19,6 +19,15 @@ param servicePlan string = 'EP1'
 @allowed([1, 2])
 param tokenVersion int
 
+@description('Put storage, Key Vault, and the function app (sites) behind private endpoints and disable their public network access.')
+param enablePrivateEndpoints bool = false
+@description('Subnet that receives the private endpoints. Required when enablePrivateEndpoints is true.')
+param privateEndpointSubnetId string = ''
+@description('Delegated subnet for function app outbound VNet integration.')
+param functionAppIntegrationSubnetId string = ''
+@description('Existing private DNS zone IDs keyed by blob, queue, table, vault, sites. Missing keys get a zone created and linked.')
+param privateDnsZoneIds object = {}
+
 resource resourceGroup 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: resourceNames.resourceGroup
   location: location
@@ -46,6 +55,10 @@ module endpoint 'resources.bicep' = {
     language: language
     remoteBuild: remoteBuild
     servicePlan: servicePlan
+    enablePrivateEndpoints: enablePrivateEndpoints
+    privateEndpointSubnetId: privateEndpointSubnetId
+    functionAppIntegrationSubnetId: functionAppIntegrationSubnetId
+    privateDnsZoneIds: privateDnsZoneIds
   }
 }
 
