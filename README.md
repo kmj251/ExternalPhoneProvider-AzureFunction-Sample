@@ -20,6 +20,7 @@ testing, and activation.
 
 - One [Send OTP API](docs/CONTRACT.md) for SMS, voice, and evaluation requests.
 - Guided deployment with Azure Functions authentication (Easy Auth), Key Vault, and monitoring.
+- Optional [private endpoints](setup/docs/README.md#private-endpoints) for storage, Key Vault, and the function app.
 - Evaluation mode to check authentication and decryption without sending a message.
 
 ## Prerequisites
@@ -70,6 +71,7 @@ See the [documentation index](docs/README.md) for all guides.
 
 - [Multi-region resiliency](docs/MULTI-REGION-RESILIENCY.md).
 - [Configure multiple phone providers](docs/MULTI-PROVIDER-IMPLEMENTATION.md).
+- [Deploy with private endpoints](setup/docs/README.md#private-endpoints).
 
 ## Get help
 
